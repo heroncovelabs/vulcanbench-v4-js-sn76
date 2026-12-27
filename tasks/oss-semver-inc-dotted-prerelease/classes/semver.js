@@ -305,15 +305,19 @@ class SemVer {
         if (identifier) {
           // 1.2.0-beta.1 bumps to 1.2.0-beta.2,
           // 1.2.0-beta.fooblz or 1.2.0-beta bumps to 1.2.0-beta.0
-          let prerelease = [identifier, base]
+          // A dotted identifier is a sequence of leading prerelease
+          // components: 1.2.0-alpha.beta.1 bumps to 1.2.0-alpha.beta.2,
+          // and 1.2.0-alpha.beta bumps to 1.2.0-alpha.beta.0
+          const ids = identifier.split('.')
+          let prerelease = [...ids, base]
           if (identifierBase === false) {
-            prerelease = [identifier]
+            prerelease = [...ids]
           }
-          if (compareIdentifiers(this.prerelease[0], identifier) === 0) {
-            if (isNaN(this.prerelease[1])) {
-              this.prerelease = prerelease
-            }
-          } else {
+          const matches = ids.every((id, i) => {
+            const current = this.prerelease[i]
+            return current !== undefined && compareIdentifiers(current, id) === 0
+          })
+          if (!matches || isNaN(this.prerelease[ids.length])) {
             this.prerelease = prerelease
           }
         }
