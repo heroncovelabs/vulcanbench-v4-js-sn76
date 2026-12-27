@@ -277,6 +277,17 @@ const parseComparator = (comp, options) => {
 
 const isX = id => !id || id.toLowerCase() === 'x' || id === '*'
 
+// A wildcard segment may only be followed by more wildcards.  A fixed
+// segment after a wildcard, as in `1.x.5` or `x.1`, makes the range
+// meaningless.  Missing trailing segments are implicit wildcards, so only
+// segments that were actually written out are reported here.
+const isWildcardFollowedByFixed = (isMajorWild, minor, patch, minorDefined, patchDefined) => {
+  const hasFixed = (id, defined) => Boolean(defined) && Boolean(id) && !isX(id)
+  return isMajorWild
+    ? hasFixed(minor, minorDefined) || hasFixed(patch, patchDefined)
+    : hasFixed(patch, patchDefined)
+}
+
 // ~, ~> --> * (any, kinda silly)
 // ~2, ~2.x, ~2.x.x, ~>2, ~>2.x ~>2.x.x --> >=2.0.0 <3.0.0-0
 // ~2.0, ~2.0.x, ~>2.0, ~>2.0.x --> >=2.0.0 <2.1.0-0
@@ -406,6 +417,21 @@ const replaceXRange = (comp, options) => {
     const xm = xM || isX(m)
     const xp = xm || isX(p)
     const anyX = xp
+
+    // a missing trailing segment is an implicit wildcard, but it tells us
+    // nothing about the literal input, so keep track of what was written.
+    const minorDefined = m !== undefined
+    const patchDefined = p !== undefined
+
+    // x-ranges are only meaningful when the wildcards trail the fixed
+    // segments.  A wildcard that is followed by a fixed (non-wildcard)
+    // segment, like `1.x.5` or `x.1`, is not a range at all, so do not
+    // expand it into some arbitrary comparator.  Leave it untouched so
+    // that it is rejected as an invalid comparator.
+    if (anyX && isWildcardFollowedByFixed(xM, m, p, minorDefined, patchDefined)) {
+      debug('xRange invalid', comp)
+      return ret
+    }
 
     if (gtlt === '=' && anyX) {
       gtlt = ''
